@@ -32,7 +32,7 @@ License: MIT
 
 Download:
 
-`library/LED_Matrix_MAX7219_v1.50.ubl`
+[Download LED_Matrix_MAX7219_v1.50.ubl](library/LED_Matrix_MAX7219_v1.50.ubl)
 
 Then import the library into microBlocks.
 
@@ -40,16 +40,16 @@ Then import the library into microBlocks.
 
 Six ready-to-use microBlocks example projects are included in the `examples/` folder:
 
-1. `01_Show_Text.ubp` — display text on one GENERIC matrix
-2. `02_Draw_Custom_Shape.ubp` — create and display a custom 8x8 drawing
-3. `03_Control_Shape_With_Button.ubp` — control displayed shapes with a push button
-4. `04_Simple_Clock.ubp` — display a clock and read Clock reporters
-5. `05_Clock_Scrolling_Text_Alarm.ubp` — Clock, scrolling text and Alarm
-6. `06_Chrono_Split_Mode.ubp` — Chronometer Split mode and `Chrono every`
+1. [01_Show_Text.ubp](examples/01_Show_Text.ubp) — display text on one GENERIC matrix
+2. [02_Draw_Custom_Shape.ubp](examples/02_Draw_Custom_Shape.ubp) — create and display a custom 8x8 drawing
+3. [03_Control_Shape_With_Button.ubp](examples/03_Control_Shape_With_Button.ubp) — control displayed shapes with a push button
+4. [04_Simple_Clock.ubp](examples/04_Simple_Clock.ubp) — display a clock and read Clock reporters
+5. [05_Clock_Scrolling_Text_Alarm.ubp](examples/05_Clock_Scrolling_Text_Alarm.ubp) — Clock, scrolling text and Alarm
+6. [06_Chrono_Split_Mode.ubp](examples/06_Chrono_Split_Mode.ubp) — Chronometer Split mode and `Chrono every`
 
 The illustrated examples guide is available here:
 
-`docs/LED_Matrix_MAX7219_v1.50_Examples.pdf`
+[LED_Matrix_MAX7219_v1.50_Examples.pdf](docs/LED_Matrix_MAX7219_v1.50_Examples.pdf)
 
 It includes the configuration, wiring, microBlocks code and real hardware results for all six examples.
 
@@ -69,8 +69,8 @@ It includes the configuration, wiring, microBlocks code and real hardware result
 
 Two short real-hardware demonstrations are included in the `videos/` folder:
 
-- `example-5-clock-alarm.mp4` — demonstrates the Clock Alarm example, with the LED remaining on for 3 seconds when the alarm is triggered.
-- `example-6-chrono-split.mp4` — demonstrates Split mode: the displayed time freezes while elapsed time continues, and the `Chrono every` event triggers at the 10-second interval.
+- [example-5-clock-alarm.mp4](videos/example-5-clock-alarm.mp4) — demonstrates the Clock Alarm example, with the LED remaining on for 3 seconds when the alarm is triggered.
+- [example-6-chrono-split.mp4](videos/example-6-chrono-split.mp4) — demonstrates Split mode: the displayed time freezes while elapsed time continues, and the `Chrono every` event triggers at the 10-second interval.
 
 ## Wiring
 
