@@ -1,0 +1,2179 @@
+module main
+author unknown
+version 1 0 
+description ''
+
+script 63 33 {
+whenStarted
+mx_init 18 5 23 'FC16' '8'
+mx_set_brightness '2'
+mx_set_rotation '180'
+forever {
+  mx_chrono 'Split' 14 true
+}
+}
+
+script 147 281 {
+whenStarted
+forever {
+  if (mx_chrono_every 10) {
+    digitalWriteOp 13 true
+    waitMillis 50
+    digitalWriteOp 13 false
+  }
+}
+}
+
+
+module 'LED Matrix MAX7219' Output
+author 'ZLITNI Hsen'
+version 1 50 
+tags led matrix max7219 display graphics clock chrono output 
+choices gridMenu '1' '2' '3' '4' '5' '6' '7' '8' 
+choices countMenu Up Down 
+choices matrixTypeMenu GENERIC FC16 
+choices clearFillMenu Clear Fill Invert 
+choices rotationMenu '0' '90' '180' '270' 
+choices chronoUnitMenu Min Sec 'C.Sec' 
+choices lineMenu Row Column 
+choices shapesMenu Smiley Sad Heart 'Cross X' Check 'Right Arrow' 'Left Arrow' 'Up Arrow' 'Down Arrow' House Ghost Circle Square Triangle Lightning Star Bell Play Pause Stop Music Question Battery 
+choices effectMenu dissolve wipe 'row wipe' 'matrix rain' curtain 
+choices clockInfoMenu Hr Min Sec 
+choices onOffMenu On Off 
+choices maxDevicesMenu '1' '2' '3' '4' '5' '6' '7' '8' 
+choices chronoModeMenu Split Pause 
+choices dimensionMenu Width Height 
+choices brightnessMenu '0' '1' '2' '3' '4' '5' '6' '7' '8' '9' '10' '11' '12' '13' '14' '15' 
+choices shiftMenu Left Right Up Down 
+description 'Standard 8x8 LED Matrix with MAX7219 driver (GENERIC or FC16).
+
+WIRING
+- Default pins (CLK=18, CS=5, DIN=23) are for ESP32.
+- On micro:bit, Raspberry Pi Pico, Citilab ED1 or other boards, set the
+  appropriate pins in the "Matrix init" block.
+
+MATRIX SUPPORT
+- Supports 1 to 8 chained 8x8 matrices (8x8 up to 64x8).
+- Matrix types: GENERIC and FC16.
+- Rotations: 0, 90, 180 and 270 degrees.
+
+CLOCK
+- Clock display requires exactly 4 or 8 modules.
+- Clock is not supported with 1, 2, 3, 5, 6 or 7 modules.
+- The clock separator position is calibrated for FC16 modules.
+- Only one "Matrix alarm" block per project.
+
+CHRONO
+- Chrono display requires exactly 4 or 8 modules.
+- With 4 modules, the display cycles every 10 minutes (9:59.9 -> 0:00.0) while elapsed time, reporters and Chrono every continue normally.
+- Modes: Split and Pause.
+- Split freezes the display while elapsed time continues.
+- Pause freezes both the display and elapsed time.
+- Short press: Start / Split-Pause / Resume.
+- Long press (700 ms or more): Reset + Stop.
+- With pull-up enabled, connect the control button between the selected
+  control pin and GND. No external pull-up resistor is required on the
+  tested ESP32 configuration.
+
+TESTED HARDWARE
+- Recent initialization, multitasking, Clock and Chrono validations were performed on ESP32.
+- Raspberry Pi Pico, micro:bit and Citilab ED1 still require validation
+  for the latest changes.
+
+KNOWN LIMITATIONS
+- Clock and Chrono displays require exactly 4 or 8 modules.
+- Timing based on millis is subject to the platform millis rollover.
+
+License: MIT
+https://www.youtube.com/@mblock5752/videos
+'
+variables _mx_clk _mx_cs _mx_din _mx_rotation _mx_grid _mx_devices _mx_type _mx_clock_h _mx_clock_m _mx_clock_s _mx_chronoInit _mx_chronoStartMs _mx_chronoPaused _mx_chronoStopped _mx_chronoPauseMs _mx_chronoPauseStartMs _mx_chronoBtnState _mx_chronoBtnPressMs _mx_chronoLongFired _mx_chronoRealStartMs _mx_chronoTickIntervals _mx_chronoTickLastSec _mx_alarm_fired _mx_clockLive _mx_clockBaseSec _mx_clockBaseMs _mx_spiBusy _mx_initState _mx_displayOn _mx_chronoMode 
+
+  spec ' ' 'mx_init' 'Matrix init -- CLK _ -- CS _ -- DIN _ -- Type _ -- Devices _' 'num num num menu.matrixTypeMenu menu.maxDevicesMenu' 18 5 23 'GENERIC' '1'
+  spec ' ' 'mx_set_brightness' 'Matrix brightness _' 'menu.brightnessMenu' '2'
+  spec ' ' 'mx_set_rotation' 'Matrix rotation _' 'menu.rotationMenu' '0'
+  spec ' ' 'mx_test' 'Matrix scan'
+  spec 'r' 'mx_dimension' 'Matrix size _' 'menu.dimensionMenu' 'Width'
+  spec ' ' 'mx_clear_fill' 'Matrix display _' 'menu.clearFillMenu' 'Clear'
+  spec ' ' 'mx_display_power' 'Matrix display power _' 'menu.onOffMenu' 'On'
+  spec ' ' 'mx_set_pixel' 'Matrix set pixel -- Column _ -- Row _ on _' 'num num bool' 1 1 true
+  spec 'r' 'mx_get_pixel' 'Matrix get pixel -- Column _ -- Row _' 'num num' 1 1
+  spec ' ' 'mx_light_line' 'Matrix _ -- n _ on _' 'menu.lineMenu num bool' 'Row' 1 true
+  spec ' ' 'mx_rectangle' 'Matrix rectangle -- X _ -- Y _ -- Width _ -- Height _ -- Filled _ -- on _' 'num num num num bool bool' 1 1 8 8 false true
+  spec ' ' 'mx_circle' 'Matrix circle -- X _ -- Y _ -- Radius _ -- Filled _ -- on _' 'num num num bool bool' 4 4 3 false true
+  spec ' ' 'mx_shift' 'Matrix shift _ by _ pixel(s)' 'menu.shiftMenu num' 'Left' 1
+  spec ' ' 'mx_shape' 'Matrix shape _' 'menu.shapesMenu' 'Smiley'
+  spec ' ' 'mx_draw_shape' 'Matrix draw #BR# _ _ _ _ _ _ _ _ #BR# _ _ _ _ _ _ _ _ #BR# _ _ _ _ _ _ _ _ #BR# _ _ _ _ _ _ _ _ #BR# _ _ _ _ _ _ _ _ #BR# _ _ _ _ _ _ _ _ #BR# _ _ _ _ _ _ _ _ #BR# _ _ _ _ _ _ _ _' 'bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool bool' false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false
+  spec ' ' 'mx_display_text' 'Matrix show text _' 'auto' 'A'
+  spec ' ' 'mx_text_effect' 'Matrix show text _ -- effect _ -- during _ ms' 'auto menu.effectMenu num' 'ABCDEFGH' 'dissolve' 1000
+  spec ' ' 'mx_scroll_text' 'Matrix scroll text _ -- delay _ ms -- inverted _' 'auto num bool' 'HELLO WORLD!' 15 false
+  spec ' ' 'mx_count' 'Matrix count _ _ -- delay _ ms' 'menu.countMenu num num' 'Up' 9 1000
+  spec 'r' 'mx_join' 'Matrix join _ _ : _ : ...' 'str str str str str str str str' 'Micro' 'Blocks!'
+  spec 'r' 'mx_shape_data' 'Shape _' 'menu.shapesMenu' 'Smiley'
+  spec ' ' 'mx_clock_simple' 'Matrix clock -- Hr _ -- Min _ -- Sec _' 'num num num' 10 5 8
+  spec ' ' 'mx_clock' 'Matrix clock -- Hr _ -- Min _ -- Scroll text _ -- delay _ ms' 'num num auto num' 10 5 'Date' 15
+  spec 'r' 'mx_clock_info' 'Clock _' 'menu.clockInfoMenu' 'Hr'
+  spec 'r' 'mx_alarm_check' 'Matrix alarm -- Hr _ -- Min _ -- Sec _' 'num num num' 10 6 0
+  spec ' ' 'mx_chrono' 'Matrix chrono -- mode _ -- control pin _ -- pull-up _' 'menu.chronoModeMenu num bool' 'Split' 0 true
+  spec 'r' 'mx_chrono_value' 'Chrono _' 'menu.chronoUnitMenu' 'Sec'
+  spec 'r' 'mx_chrono_every' 'Chrono every _ Sec (once)' 'num' 5
+
+to '_mx_apply_type_transform' panel {
+  if (_mx_type == 'FC16') {
+    local 'result' (newList 8 0)
+    for r 8 {
+      atPut r result ('_mx_mirror_byte' (at (9 - r) panel))
+    }
+    return result
+  }
+  return panel
+}
+
+to '_mx_build_chrono' mm ss cs showMarks {
+  ss = (maximum 0 (minimum 59 ss))
+  cs = (maximum 0 (minimum 99 cs))
+  '_mx_clear_grid'
+  if (_mx_devices == 8) {
+    mm = (maximum 0 (minimum 99 mm))
+    local 'digits' (newList 8 0)
+    atPut 1 digits ('[data:toString]' (cs % 10))
+    atPut 2 digits ('[data:toString]' (cs / 10))
+    atPut 3 digits ' '
+    atPut 4 digits ('[data:toString]' (ss % 10))
+    atPut 5 digits ('[data:toString]' (ss / 10))
+    atPut 6 digits ' '
+    atPut 7 digits ('[data:toString]' (mm % 10))
+    atPut 8 digits ('[data:toString]' (mm / 10))
+    if ('_mx_pins_left') {
+      digits = ('_mx_reverse_list' digits 8)
+    }
+    '_mx_render_digits' digits 8
+    if showMarks {
+      '_mx_draw_4dot_separator' 6
+      '_mx_draw_4dot_separator' 3
+    }
+  } (_mx_devices == 4) {
+    mm = (mm % 10)
+    local 'ds' (cs / 10)
+    local 'digits' (newList 4 0)
+    atPut 1 digits ds
+    atPut 2 digits (ss % 10)
+    atPut 3 digits (ss / 10)
+    atPut 4 digits mm
+    '_mx_render_digits' digits 4
+    if showMarks {
+      local 'r4idx' (((4 - 1) * 8) + 4)
+      local 'r6idx' (((4 - 1) * 8) + 6)
+      atPut r4idx _mx_grid ((at r4idx _mx_grid) | 1)
+      atPut r6idx _mx_grid ((at r6idx _mx_grid) | 1)
+      local 'r8idx' (((2 - 1) * 8) + 8)
+      atPut r8idx _mx_grid ((at r8idx _mx_grid) | 1)
+    }
+  } else {
+    '#' Chrono requires exactly 4 or 8 modules (see known limitations) .
+    '#' For other chain sizes nil , simply return to avoid invalid operation.
+    return 0
+  }
+}
+
+to '_mx_build_clock' hours minutes seconds showColon {
+  hours = (maximum 0 (minimum 23 hours))
+  minutes = (maximum 0 (minimum 59 minutes))
+  seconds = (maximum 0 (minimum 59 seconds))
+  '_mx_clear_grid'
+  '####################################################################'
+  '#' ====================== 8 MATRICES ===============================
+  '####################################################################'
+  if (_mx_devices == 8) {
+    local 'digits' (newList 8 0)
+    atPut 1 digits ('[data:toString]' (seconds % 10))
+    atPut 2 digits ('[data:toString]' (seconds / 10))
+    atPut 3 digits ' '
+    atPut 4 digits ('[data:toString]' (minutes % 10))
+    atPut 5 digits ('[data:toString]' (minutes / 10))
+    atPut 6 digits ' '
+    atPut 7 digits ('[data:toString]' (hours % 10))
+    atPut 8 digits ('[data:toString]' (hours / 10))
+    if ('_mx_pins_left') {
+      digits = ('_mx_reverse_list' digits 8)
+    }
+    '_mx_render_digits' digits 8
+    if showColon {
+      '_mx_draw_4dot_separator' 6
+      '_mx_draw_4dot_separator' 3
+    }
+    '####################################################################'
+    '#' ====================== 4 MATRICES ===============================
+    '####################################################################'
+  } (_mx_devices == 4) {
+    local 'digits' (newList 4 0)
+    atPut 1 digits (minutes % 10)
+    atPut 2 digits (minutes / 10)
+    atPut 3 digits (hours % 10)
+    atPut 4 digits (hours / 10)
+    if ('_mx_pins_left') {
+      digits = ('_mx_reverse_list' digits 4)
+    }
+    '_mx_render_digits' digits 4
+    '############################################################'
+    '#' Separator positioning (calibrated for FC16 modules, as documented) .
+    '#' 0 /180 degrees use the same set of 4 pixels, as do 90 /270 degrees
+    '#' grouped together to reduce the compiled size of this function.
+    '############################################################'
+    if showColon {
+      if ('_mx_is_vertical') {
+        '_mx_set_pixel_buffer' 1 16 true
+        '_mx_set_pixel_buffer' 1 17 true
+        '_mx_set_pixel_buffer' 2 16 true
+        '_mx_set_pixel_buffer' 2 17 true
+      } else {
+        '_mx_set_pixel_buffer' 16 4 true
+        '_mx_set_pixel_buffer' 17 4 true
+        '_mx_set_pixel_buffer' 16 6 true
+        '_mx_set_pixel_buffer' 17 6 true
+      }
+    }
+  } else {
+    '#' Clock requires exactly 4 or 8 modules (see known limitations) .
+    '#' For other chain sizes, simply return to avoid invalid operation.
+    return 0
+  }
+}
+
+to '_mx_char_columns' char {
+  local 'rows' ('_mx_font_rows' ('[data:toString]' char))
+  local 'cols' (newList 9 0)
+  for c 8 {
+    local 'colByte' 0
+    for r 8 {
+      if ((((at r rows) >> (8 - c)) & 1) != 0) {colByte = (colByte | (1 << (r - 1)))}
+    }
+    atPut c cols colByte
+  }
+  atPut 9 cols 0
+  return cols
+}
+
+to '_mx_chrono_elapsed_ms' {
+  if _mx_chronoStopped {return 0}
+  if _mx_chronoPaused {return _mx_chronoPauseMs}
+  return ((millisOp) - _mx_chronoStartMs)
+}
+
+to '_mx_chrono_ensure_init' {
+  if _mx_chronoInit {return 0}
+  _mx_chronoStartMs = 0
+  _mx_chronoPaused = (booleanConstant false)
+  _mx_chronoStopped = (booleanConstant true)
+  _mx_chronoPauseMs = 0
+  _mx_chronoPauseStartMs = 0
+  _mx_chronoBtnState = (booleanConstant false)
+  _mx_chronoBtnPressMs = 0
+  _mx_chronoLongFired = (booleanConstant false)
+  _mx_chronoRealStartMs = 0
+  _mx_chronoTickIntervals = (newList 12 0)
+  _mx_chronoTickLastSec = (newList 12 -1)
+  _mx_chronoInit = (booleanConstant true)
+}
+
+to '_mx_circle_points' cx cy x y onOff {
+  '_mx_set_pixel_buffer' (cx + x) (cy + y) onOff
+  '_mx_set_pixel_buffer' (cx - x) (cy + y) onOff
+  '_mx_set_pixel_buffer' (cx + x) (cy - y) onOff
+  '_mx_set_pixel_buffer' (cx - x) (cy - y) onOff
+  '_mx_set_pixel_buffer' (cx + y) (cy + x) onOff
+  '_mx_set_pixel_buffer' (cx - y) (cy + x) onOff
+  '_mx_set_pixel_buffer' (cx + y) (cy - x) onOff
+  '_mx_set_pixel_buffer' (cx - y) (cy - x) onOff
+}
+
+to '_mx_clear_grid' {
+  atPut 'all' _mx_grid 0
+}
+
+to '_mx_clock_scroll' txt baseTotalSec baseMs delayMs {
+  _mx_clockLive = true
+  _mx_clockBaseSec = baseTotalSec
+  _mx_clockBaseMs = baseMs
+  mx_scroll_text txt delayMs false
+  _mx_clockLive = false
+  return 0
+}
+
+to '_mx_compute_text_grid' txt {
+  local 'str' ('[data:toString]' txt)
+  local 'numChars' (minimum (size str) _mx_devices)
+  local 'digits' (newList _mx_devices ' ')
+  for i numChars {
+    atPut i digits ('[data:copyFromTo]' str (((size str) - i) + 1) (((size str) - i) + 1))
+  }
+  if ('_mx_pins_left') {
+    digits = ('_mx_reverse_list' digits _mx_devices)
+  }
+  local 'targetGrid' (newList (_mx_devices * 8) 0)
+  for i _mx_devices {
+    local 'char' (at i digits)
+    local 'grid' ('_mx_font_rows' char)
+    local 'transformed' ('_mx_render_panel' grid)
+    for r 8 {
+      atPut (((i - 1) * 8) + r) targetGrid (at r transformed)
+    }
+  }
+  return targetGrid
+}
+
+to '_mx_curtain_in' targetGrid delayMs {
+  atPut 'all' _mx_grid 0
+  for k 4 {
+    local 'logicalRow1' k
+    local 'logicalRow2' (9 - k)
+    local 'physRow1' ('_mx_fc16_col' logicalRow1)
+    local 'physRow2' ('_mx_fc16_col' logicalRow2)
+    for d _mx_devices {
+      local 'gridIdx1' (((d - 1) * 8) + physRow1)
+      local 'gridIdx2' (((d - 1) * 8) + physRow2)
+      atPut gridIdx1 _mx_grid (at gridIdx1 targetGrid)
+      atPut gridIdx2 _mx_grid (at gridIdx2 targetGrid)
+    }
+    '_mx_render'
+    waitMillis delayMs
+  }
+}
+
+to '_mx_curtain_out' delayMs {
+  for k 4 {
+    local 'logicalRow1' k
+    local 'logicalRow2' (9 - k)
+    local 'physRow1' ('_mx_fc16_col' logicalRow1)
+    local 'physRow2' ('_mx_fc16_col' logicalRow2)
+    for d _mx_devices {
+      local 'gridIdx1' (((d - 1) * 8) + physRow1)
+      local 'gridIdx2' (((d - 1) * 8) + physRow2)
+      atPut gridIdx1 _mx_grid 0
+      atPut gridIdx2 _mx_grid 0
+    }
+    '_mx_render'
+    waitMillis delayMs
+  }
+}
+
+to '_mx_dissolve_in' targetGrid delayMs {
+  atPut 'all' _mx_grid 0
+  local 'n' (_mx_devices * 64)
+  local 'coords' ('_mx_shuffle_indices' n)
+  for k n {
+    local 'idx' ((at k coords) - 1)
+    local 'd' ((idx / 64) + 1)
+    local 'rem' (idx % 64)
+    local 'row' ((rem / 8) + 1)
+    local 'c' ((rem % 8) + 1)
+    local 'colInDev' ('_mx_fc16_col' c)
+    local 'mask' (128 >> (colInDev - 1))
+    local 'gridIdx' (((d - 1) * 8) + row)
+    if (((at gridIdx targetGrid) & mask) != 0) {
+      atPut gridIdx _mx_grid ((at gridIdx _mx_grid) | mask)
+    }
+    if ((k % _mx_devices) == 0) {
+      '_mx_render'
+      waitMillis delayMs
+    }
+  }
+  '_mx_render'
+}
+
+to '_mx_dissolve_out' delayMs {
+  local 'n' (_mx_devices * 64)
+  local 'coords' ('_mx_shuffle_indices' n)
+  for k n {
+    local 'idx' ((at k coords) - 1)
+    local 'd' ((idx / 64) + 1)
+    local 'rem' (idx % 64)
+    local 'row' ((rem / 8) + 1)
+    local 'c' ((rem % 8) + 1)
+    local 'colInDev' ('_mx_fc16_col' c)
+    local 'mask' (128 >> (colInDev - 1))
+    local 'gridIdx' (((d - 1) * 8) + row)
+    atPut gridIdx _mx_grid ((at gridIdx _mx_grid) & (255 - mask))
+    if ((k % _mx_devices) == 0) {
+      '_mx_render'
+      waitMillis delayMs
+    }
+  }
+  '_mx_render'
+}
+
+to '_mx_draw_4dot_separator' device {
+  local 'r4' (((device - 1) * 8) + 4)
+  local 'r6' (((device - 1) * 8) + 6)
+  atPut r4 _mx_grid ((at r4 _mx_grid) | 24)
+  atPut r6 _mx_grid ((at r6 _mx_grid) | 24)
+}
+
+to '_mx_ensure_ready' {
+  if (_mx_initState == 2) {return 0}
+  if (_mx_initState == 1) {
+    repeatUntil (_mx_initState == 2) {
+      waitMillis 1
+    }
+    return 0
+  }
+  '#' State 0 : allow a possible explicit initialization
+  '#' to start before taking the implicit initialization path.
+  waitMillis 1
+  if (_mx_initState == 2) {
+    return 0
+  }
+  if (_mx_initState == 1) {
+    repeatUntil (_mx_initState == 2) {
+      waitMillis 1
+    }
+    return 0
+  }
+  '#' Still uninitialized after yielding:
+  '#' no explicit initialization has taken over.
+  mx_init 18 5 23 'GENERIC' '1'
+}
+
+to '_mx_fc16_col' n {
+  if (_mx_type == 'FC16') {return (9 - n)}
+  return n
+}
+
+to '_mx_fix90' grid {
+  local 'result' (newList 8 0)
+  for r 8 {
+    atPut r result (at (9 - r) grid)
+  }
+  return result
+}
+
+to '_mx_font_g1' char {
+  local 'rows' (newList 0 0)
+  if (char == 'A') {
+    rows = ('[data:makeList]' 0 60 102 102 126 102 102 102)
+  } (char == 'B') {
+    rows = ('[data:makeList]' 0 124 102 102 124 102 102 124)
+  } (char == 'C') {
+    rows = ('[data:makeList]' 0 60 102 96 96 96 102 60)
+  } (char == 'D') {
+    rows = ('[data:makeList]' 0 124 102 102 102 102 102 124)
+  } (char == 'E') {
+    rows = ('[data:makeList]' 0 126 96 96 124 96 96 126)
+  } (char == 'F') {
+    rows = ('[data:makeList]' 0 126 96 96 124 96 96 96)
+  } (char == 'G') {
+    rows = ('[data:makeList]' 0 60 102 96 96 110 102 60)
+  } (char == 'H') {
+    rows = ('[data:makeList]' 0 102 102 102 126 102 102 102)
+  } (char == 'I') {
+    rows = ('[data:makeList]' 0 60 24 24 24 24 24 60)
+  }
+  return rows
+}
+
+to '_mx_font_g2' char {
+  local 'rows' (newList 0 0)
+  if (char == 'J') {
+    rows = ('[data:makeList]' 0 30 12 12 12 108 108 56)
+  } (char == 'K') {
+    rows = ('[data:makeList]' 0 102 108 120 112 120 108 102)
+  } (char == 'L') {
+    rows = ('[data:makeList]' 0 96 96 96 96 96 96 126)
+  } (char == 'M') {
+    rows = ('[data:makeList]' 0 99 119 127 107 99 99 99)
+  } (char == 'N') {
+    rows = ('[data:makeList]' 0 99 115 123 111 103 99 99)
+  } (char == 'O') {
+    rows = ('[data:makeList]' 0 60 102 102 102 102 102 60)
+  } (char == 'P') {
+    rows = ('[data:makeList]' 0 124 102 102 102 124 96 96)
+  } (char == 'Q') {
+    rows = ('[data:makeList]' 0 60 102 102 102 110 60 6)
+  } (char == 'R') {
+    rows = ('[data:makeList]' 0 124 102 102 124 120 108 102)
+  }
+  return rows
+}
+
+to '_mx_font_g3' char {
+  local 'rows' (newList 0 0)
+  if (char == 'S') {
+    rows = ('[data:makeList]' 0 60 102 96 60 6 102 60)
+  } (char == 'T') {
+    rows = ('[data:makeList]' 0 126 90 24 24 24 24 24)
+  } (char == 'U') {
+    rows = ('[data:makeList]' 0 102 102 102 102 102 102 62)
+  } (char == 'V') {
+    rows = ('[data:makeList]' 0 102 102 102 102 102 60 24)
+  } (char == 'W') {
+    rows = ('[data:makeList]' 0 99 99 99 107 127 119 99)
+  } (char == 'X') {
+    rows = ('[data:makeList]' 0 99 99 54 28 54 99 99)
+  } (char == 'Y') {
+    rows = ('[data:makeList]' 0 102 102 102 60 24 24 24)
+  } (char == 'Z') {
+    rows = ('[data:makeList]' 0 126 6 12 24 48 96 126)
+  } (char == 'a') {
+    rows = ('[data:makeList]' 0 0 0 60 6 62 102 62)
+  }
+  return rows
+}
+
+to '_mx_font_g4' char {
+  local 'rows' (newList 0 0)
+  if (char == 'b') {
+    rows = ('[data:makeList]' 0 96 96 96 124 102 102 124)
+  } (char == 'c') {
+    rows = ('[data:makeList]' 0 0 0 60 102 96 102 60)
+  } (char == 'd') {
+    rows = ('[data:makeList]' 0 6 6 6 62 102 102 62)
+  } (char == 'e') {
+    rows = ('[data:makeList]' 0 0 0 60 102 126 96 60)
+  } (char == 'f') {
+    rows = ('[data:makeList]' 0 28 54 48 48 124 48 48)
+  } (char == 'g') {
+    rows = ('[data:makeList]' 0 0 62 102 102 62 6 60)
+  } (char == 'h') {
+    rows = ('[data:makeList]' 0 96 96 96 124 102 102 102)
+  } (char == 'i') {
+    rows = ('[data:makeList]' 0 0 24 0 24 24 24 60)
+  } (char == 'j') {
+    rows = ('[data:makeList]' 0 12 0 12 12 108 108 56)
+  }
+  return rows
+}
+
+to '_mx_font_g5' char {
+  local 'rows' (newList 0 0)
+  if (char == 'k') {
+    rows = ('[data:makeList]' 0 96 96 102 108 120 108 102)
+  } (char == 'l') {
+    rows = ('[data:makeList]' 0 24 24 24 24 24 24 24)
+  } (char == 'm') {
+    rows = ('[data:makeList]' 0 0 0 99 119 127 107 107)
+  } (char == 'n') {
+    rows = ('[data:makeList]' 0 0 0 124 126 102 102 102)
+  } (char == 'o') {
+    rows = ('[data:makeList]' 0 0 0 60 102 102 102 60)
+  } (char == 'p') {
+    rows = ('[data:makeList]' 0 0 124 102 102 124 96 96)
+  } (char == 'q') {
+    rows = ('[data:makeList]' 0 0 0 62 102 102 62 6)
+  } (char == 'r') {
+    rows = ('[data:makeList]' 0 0 0 124 102 102 96 96)
+  } (char == 's') {
+    rows = ('[data:makeList]' 0 0 0 60 96 60 6 120)
+  }
+  return rows
+}
+
+to '_mx_font_g6' char {
+  local 'rows' (newList 0 0)
+  if (char == 't') {
+    rows = ('[data:makeList]' 0 0 24 24 126 24 24 24)
+  } (char == 'u') {
+    rows = ('[data:makeList]' 0 0 0 102 102 102 102 62)
+  } (char == 'v') {
+    rows = ('[data:makeList]' 0 0 0 0 102 102 60 24)
+  } (char == 'w') {
+    rows = ('[data:makeList]' 0 0 0 99 107 107 107 62)
+  } (char == 'x') {
+    rows = ('[data:makeList]' 0 0 0 102 60 24 60 102)
+  } (char == 'y') {
+    rows = ('[data:makeList]' 0 0 0 102 102 62 6 60)
+  } (char == 'z') {
+    rows = ('[data:makeList]' 0 0 0 60 12 24 48 60)
+  } (char == '0') {
+    rows = ('[data:makeList]' 0 60 102 110 118 102 102 60)
+  } (char == '1') {
+    rows = ('[data:makeList]' 0 24 24 56 24 24 24 126)
+  } (char == '?') {
+    rows = ('[data:makeList]' 56 124 70 6 28 24 0 24)
+  }
+  return rows
+}
+
+to '_mx_font_g7' char {
+  local 'rows' (newList 0 0)
+  if (char == '2') {
+    rows = ('[data:makeList]' 0 60 102 6 12 48 96 126)
+  } (char == '3') {
+    rows = ('[data:makeList]' 0 60 102 6 28 6 102 60)
+  } (char == '4') {
+    rows = ('[data:makeList]' 0 12 28 44 76 126 12 12)
+  } (char == '5') {
+    rows = ('[data:makeList]' 0 126 96 124 6 6 102 60)
+  } (char == '6') {
+    rows = ('[data:makeList]' 0 60 102 96 124 102 102 60)
+  } (char == '7') {
+    rows = ('[data:makeList]' 0 126 102 12 12 24 24 24)
+  } (char == '8') {
+    rows = ('[data:makeList]' 0 60 102 102 60 102 102 60)
+  } (char == '9') {
+    rows = ('[data:makeList]' 0 60 102 102 62 6 102 60)
+  } (char == 'ç') {
+    rows = ('[data:makeList]' 0 60 102 96 102 60 24 48)
+  } (char == '%') {
+    rows = ('[data:makeList]' 0 198 206 28 56 115 99 0)
+  }
+  return rows
+}
+
+to '_mx_font_g8' char {
+  local 'rows' (newList 0 0)
+  if (char == '+') {
+    rows = ('[data:makeList]' 0 24 24 126 126 24 24 0)
+  } (char == '-') {
+    rows = ('[data:makeList]' 0 0 0 126 126 0 0 0)
+  } (char == ':') {
+    rows = ('[data:makeList]' 0 0 0 24 0 24 0 0)
+  } (char == '.') {
+    rows = ('[data:makeList]' 0 0 0 0 0 0 48 48)
+  } (char == '°') {
+    rows = ('[data:makeList]' 0 12 18 12 0 0 0 0)
+  } (char == '(') {
+    rows = ('[data:makeList]' 0 4 8 16 16 16 8 4)
+  } (char == ')') {
+    rows = ('[data:makeList]' 0 32 16 8 8 8 16 32)
+  } (char == '=') {
+    rows = ('[data:makeList]' 0 0 126 0 0 126 0 0)
+  } (char == 'é') {
+    rows = ('[data:makeList]' 8 16 0 60 102 126 96 60)
+  } (char == 'è') {
+    rows = ('[data:makeList]' 32 16 0 60 102 126 96 60)
+  } (char == 'à') {
+    rows = ('[data:makeList]' 16 8 0 60 6 62 102 62)
+  } (char == '''') {
+    rows = ('[data:makeList]' 48 48 32 0 0 0 0 0)
+  } (char == '!') {
+    rows = ('[data:makeList]' 0 24 24 24 24 24 0 24)
+  }
+  return rows
+}
+
+to '_mx_font_rows' char {
+  local 'code' ('[data:unicodeAt]' 1 char)
+  if (and (code >= 57345) (code <= 57367)) {
+    return ('_mx_shape_rows' ('_mx_shape_name_from_code' (code - 57344)))
+  }
+  local 'rows' (newList 0 0)
+  if (char == ' ') {
+    return (newList 8 0)
+  }
+  if ((size rows) == 0) {
+    rows = ('_mx_font_g1' char)
+  }
+  if ((size rows) == 0) {
+    rows = ('_mx_font_g2' char)
+  }
+  if ((size rows) == 0) {
+    rows = ('_mx_font_g3' char)
+  }
+  if ((size rows) == 0) {
+    rows = ('_mx_font_g4' char)
+  }
+  if ((size rows) == 0) {
+    rows = ('_mx_font_g5' char)
+  }
+  if ((size rows) == 0) {
+    rows = ('_mx_font_g6' char)
+  }
+  if ((size rows) == 0) {
+    rows = ('_mx_font_g7' char)
+  }
+  if ((size rows) == 0) {
+    rows = ('_mx_font_g8' char)
+  }
+  if ((size rows) == 0) {
+    rows = ('_mx_font_g6' '?')
+  }
+  return rows
+}
+
+to '_mx_get_pixel_buffer' px py {
+  local 'addr' ('_mx_pixel_addr' px py)
+  if ((size addr) == 0) {
+    return (booleanConstant false)
+  }
+  local 'gridIdx' (at 1 addr)
+  local 'mask' (at 2 addr)
+  return (((at gridIdx _mx_grid) & mask) != 0)
+}
+
+to '_mx_init_hw' clk cs din matrixType maxDevices {
+  _mx_clk = clk
+  _mx_cs = cs
+  _mx_din = din
+  _mx_rotation = 0
+  _mx_type = matrixType
+  _mx_devices = ('[data:convertType]' maxDevices 'number')
+  if (not (and (_mx_devices >= 1) (_mx_devices <= 8))) {
+    _mx_devices = 1
+  }
+  _mx_alarm_fired = false
+  _mx_grid = (newList (_mx_devices * 8) 0)
+  setPinMode _mx_clk 'output'
+  setPinMode _mx_cs 'output'
+  setPinMode _mx_din 'output'
+  digitalWriteOp _mx_cs true
+  digitalWriteOp _mx_clk false
+  _mx_spiBusy = false
+  repeat 3 {
+    '_mx_write' 12 0
+    waitMillis 10
+    '_mx_write' 15 0
+    '_mx_write' 12 1
+    '_mx_write' 9 0
+    '_mx_write' 11 7
+    '_mx_write' 10 8
+    for r 8 {
+      '_mx_write' r 0
+    }
+  }
+  _mx_clock_h = 0
+  _mx_clock_m = 0
+  _mx_clock_s = 0
+  _mx_chronoInit = (booleanConstant false)
+  _mx_clockLive = (booleanConstant false)
+  _mx_displayOn = true
+}
+
+to '_mx_is_vertical' {
+  return (or (_mx_rotation == 90) (_mx_rotation == 270))
+}
+
+to '_mx_mirror_byte' b {
+  local 'result' 0
+  for i 8 {
+    if ((b & (1 << (i - 1))) != 0) {result = (result | (128 >> (i - 1)))}
+  }
+  return result
+}
+
+to '_mx_pins_left' {
+  return (or (_mx_rotation == 0) (_mx_rotation == 270))
+}
+
+to '_mx_pixel_addr' px py {
+  local 'rpx' ('[data:convertType]' px 'number')
+  local 'rpy' ('[data:convertType]' py 'number')
+  local 'device' 1
+  if (or (_mx_rotation == 0) (_mx_rotation == 180)) {
+    local 'Width' (_mx_devices * 8)
+    if (or (or (rpx < 1) (rpx > Width)) (or (rpy < 1) (rpy > 8))) {
+      return (newList 0 0)
+    }
+    local 'devOffset' ((rpx - 1) / 8)
+    local 'colInDev' (((rpx - 1) % 8) + 1)
+    rpx = colInDev
+    if (_mx_rotation == 180) {
+      device = (_mx_devices - devOffset)
+      rpx = (9 - rpx)
+      rpy = (9 - rpy)
+    } else {
+      device = (devOffset + 1)
+    }
+  } else {
+    local 'Height' (_mx_devices * 8)
+    if (or (or (rpx < 1) (rpx > 8)) (or (rpy < 1) (rpy > Height))) {
+      return (newList 0 0)
+    }
+    local 'devOffset' ((rpy - 1) / 8)
+    local 'rowInDev' (((rpy - 1) % 8) + 1)
+    if (_mx_rotation == 90) {
+      device = (_mx_devices - devOffset)
+      local 'tmp' rpx
+      rpx = (9 - rowInDev)
+      rpy = tmp
+    } (_mx_rotation == 270) {
+      device = (devOffset + 1)
+      local 'tmp' rpx
+      rpx = rowInDev
+      rpy = (9 - tmp)
+    }
+  }
+  if (_mx_type == 'FC16') {
+    rpx = (9 - rpx)
+    rpy = (9 - rpy)
+  }
+  local 'mask' (128 >> (rpx - 1))
+  local 'gridIdx' (((device - 1) * 8) + rpy)
+  return ('[data:makeList]' gridIdx mask)
+}
+
+to '_mx_rain_in' targetGrid delayMs {
+  atPut 'all' _mx_grid 0
+  local 'totalCols' (_mx_devices * 8)
+  local 'order' ('_mx_shuffle_indices' totalCols)
+  for k totalCols {
+    local 'idx' ((at k order) - 1)
+    local 'd' ((idx / 8) + 1)
+    local 'c' ((idx % 8) + 1)
+    local 'colInDev' ('_mx_fc16_col' c)
+    local 'mask' (128 >> (colInDev - 1))
+    for row 8 {
+      local 'gridIdx' (((d - 1) * 8) + row)
+      atPut gridIdx _mx_grid ((at gridIdx _mx_grid) | ((at gridIdx targetGrid) & mask))
+    }
+    '_mx_render'
+    waitMillis delayMs
+  }
+}
+
+to '_mx_rain_out' delayMs {
+  local 'totalCols' (_mx_devices * 8)
+  local 'order' ('_mx_shuffle_indices' totalCols)
+  for k totalCols {
+    local 'idx' ((at k order) - 1)
+    local 'd' ((idx / 8) + 1)
+    local 'c' ((idx % 8) + 1)
+    local 'colInDev' ('_mx_fc16_col' c)
+    local 'mask' (128 >> (colInDev - 1))
+    for row 8 {
+      local 'gridIdx' (((d - 1) * 8) + row)
+      atPut gridIdx _mx_grid ((at gridIdx _mx_grid) & (255 - mask))
+    }
+    '_mx_render'
+    waitMillis delayMs
+  }
+}
+
+to '_mx_ready' {
+  if (_mx_initState == 2) {return (booleanConstant true)}
+  return (booleanConstant false)
+}
+
+to '_mx_render' {
+  local 'frame' (newList (_mx_devices * 8) 0)
+  for i (size _mx_grid) {
+    atPut i frame (at i _mx_grid)
+  }
+  '_mx_spi_lock'
+  for r 8 {
+    '_mx_send_row_from' r frame
+  }
+  '_mx_spi_unlock'
+}
+
+to '_mx_render_digits' digits count {
+  for i count {
+    local 'grid' ('_mx_font_rows' ('[data:toString]' (at i digits)))
+    local 'transformed' ('_mx_render_panel' grid)
+    for r 8 {
+      atPut (((i - 1) * 8) + r) _mx_grid (at r transformed)
+    }
+  }
+}
+
+to '_mx_render_panel' grid {
+  local 'rotated' ('_mx_rotate_grid' grid _mx_rotation)
+  return ('_mx_apply_type_transform' rotated)
+}
+
+to '_mx_reverse_list' lst n {
+  local 'rev' (newList n 0)
+  for i n {
+    atPut i rev (at ((n + 1) - i) lst)
+  }
+  return rev
+}
+
+to '_mx_rotate90_ccw_panel' grid {
+  local 'result' (newList 8 0)
+  for r 8 {
+    local 'val' 0
+    for c 8 {
+      if (((at c grid) & (128 >> (8 - r))) != 0) {val = (val | (128 >> (c - 1)))}
+    }
+    atPut r result val
+  }
+  return result
+}
+
+to '_mx_rotate90_cw_panel' grid {
+  local 'result' (newList 8 0)
+  for r 8 {
+    local 'val' 0
+    for c 8 {
+      if (((at (9 - c) grid) & (128 >> (r - 1))) != 0) {val = (val | (128 >> (c - 1)))}
+    }
+    atPut r result val
+  }
+  return result
+}
+
+to '_mx_rotate_grid' grid rot {
+  local 'result' (newList 8 0)
+  if (rot == 90) {
+    for r 8 {
+      local 'val' 0
+      for c 8 {
+        if (((at (9 - c) grid) & (1 << (r - 1))) != 0) {val = (val | (128 >> (c - 1)))}
+      }
+      atPut r result val
+    }
+    result = ('_mx_fix90' result)
+  } (rot == 180) {
+    for r 8 {
+      local 'val' 0
+      local 'srcRow' (at (9 - r) grid)
+      for c 8 {
+        if ((srcRow & (128 >> (c - 1))) != 0) {val = (val | (1 << (c - 1)))}
+      }
+      atPut r result val
+    }
+  } (rot == 270) {
+    for r 8 {
+      local 'val' 0
+      for c 8 {
+        if (((at c grid) & (1 << (r - 1))) != 0) {val = (val | (128 >> (c - 1)))}
+      }
+      atPut r result val
+    }
+  } else {
+    for r 8 {
+      atPut r result (at r grid)
+    }
+  }
+  return result
+}
+
+to '_mx_row_wipe_in' targetGrid delayMs {
+  atPut 'all' _mx_grid 0
+  for logicalRow 8 {
+    local 'physRow' ('_mx_fc16_col' logicalRow)
+    for d _mx_devices {
+      local 'gridIdx' (((d - 1) * 8) + physRow)
+      atPut gridIdx _mx_grid (at gridIdx targetGrid)
+    }
+    '_mx_render'
+    waitMillis delayMs
+  }
+}
+
+to '_mx_row_wipe_out' delayMs {
+  for logicalRow 8 {
+    local 'physRow' ('_mx_fc16_col' logicalRow)
+    for d _mx_devices {
+      local 'gridIdx' (((d - 1) * 8) + physRow)
+      atPut gridIdx _mx_grid 0
+    }
+    '_mx_render'
+    waitMillis delayMs
+  }
+}
+
+to '_mx_scroll_text_vertical' str delayMs inverted {
+  local 'totalHeight' (_mx_devices * 8)
+  local 'vscreen' (newList totalHeight 0)
+  local 'totalRows' ((size str) * 9)
+  local 'totalWithBlank' (totalRows + totalHeight)
+  local 'startD' 1
+  local 'stepD' 1
+  if ('_mx_pins_left') {
+    startD = _mx_devices
+    stepD = -1
+  }
+  local 'ri' 0
+  local 'cachedCharIdx' 0
+  local 'cachedRows' (newList 8 0)
+  repeatUntil (ri >= totalWithBlank) {
+    if _mx_clockLive {
+      local 'liveTotalSec' (_mx_clockBaseSec + (((millisOp) - _mx_clockBaseMs) / 1000))
+      liveTotalSec = (liveTotalSec % 86400)
+      _mx_clock_h = (liveTotalSec / 3600)
+      _mx_clock_m = ((liveTotalSec / 60) % 60)
+      _mx_clock_s = (liveTotalSec % 60)
+    }
+    local 'newRow' 0
+    if (ri < totalRows) {
+      local 'charIdx' ((ri / 9) + 1)
+      local 'rowInChar' (ri % 9)
+      if (rowInChar < 8) {
+        local 'fontRowIdx' (rowInChar + 1)
+        if (not (charIdx == cachedCharIdx)) {
+          cachedRows = ('_mx_font_rows' ('[data:copyFromTo]' str charIdx charIdx))
+          if (_mx_devices == 1) {
+            cachedRows = ('_mx_rotate90_cw_panel' cachedRows)
+          }
+          cachedCharIdx = charIdx
+        }
+        local 'rowByte' (at fontRowIdx cachedRows)
+        for c 8 {
+          if (((rowByte >> (8 - c)) & 1) != 0) {newRow = (newRow | (1 << (c - 1)))}
+        }
+      }
+    }
+    for c 8 {
+      '_mx_shift_row' vscreen c newRow startD stepD _mx_devices
+    }
+    for d _mx_devices {
+      local 'panel' (newList 8 0)
+      for r 8 {
+        local 'val' 0
+        for c 8 {
+          if (((at (((d - 1) * 8) + c) vscreen) & (1 << (r - 1))) != 0) {val = (val | (128 >> (c - 1)))}
+        }
+        atPut r panel val
+      }
+      local 'rotated' ('_mx_rotate_grid' panel _mx_rotation)
+      local 'mirrored' (newList 8 0)
+      for r 8 {
+        atPut r mirrored ('_mx_mirror_byte' (at r rotated))
+      }
+      local 'transformed' ('_mx_apply_type_transform' mirrored)
+      if (_mx_devices == 1) {
+        transformed = ('_mx_rotate90_ccw_panel' transformed)
+      }
+      for r 8 {
+        if inverted {
+          atPut (((d - 1) * 8) + r) _mx_grid ((at r transformed) ^ 255)
+        } else {
+          atPut (((d - 1) * 8) + r) _mx_grid (at r transformed)
+        }
+      }
+    }
+    '_mx_render'
+    waitMillis delayMs
+    ri += 1
+  }
+  mx_clear_fill 'Clear'
+}
+
+to '_mx_send_row_from' row frame {
+  digitalWriteOp _mx_cs false
+  local 'd' _mx_devices
+  repeatUntil (d < 1) {
+    local 'gridIdx' (((d - 1) * 8) + row)
+    '_mx_spi_send' row
+    '_mx_spi_send' (at gridIdx frame)
+    d += -1
+  }
+  digitalWriteOp _mx_cs true
+}
+
+to '_mx_set_pixel_buffer' px py onOff {
+  local 'addr' ('_mx_pixel_addr' px py)
+  if ((size addr) == 0) {
+    return 0
+  }
+  local 'gridIdx' (at 1 addr)
+  local 'mask' (at 2 addr)
+  local 'current' (at gridIdx _mx_grid)
+  if onOff {
+    atPut gridIdx _mx_grid (current | mask)
+  } else {
+    atPut gridIdx _mx_grid (current & (255 - mask))
+  }
+}
+
+to '_mx_shape_index_base' shape {
+  local 'idx' 0
+  if (shape == 'Smiley') {
+    idx = 1
+  } (shape == 'Sad') {
+    idx = 2
+  } (shape == 'Heart') {
+    idx = 3
+  } (shape == 'Cross X') {
+    idx = 4
+  } (shape == 'Check') {
+    idx = 5
+  } (shape == 'Right Arrow') {
+    idx = 6
+  } (shape == 'Left Arrow') {
+    idx = 7
+  } (shape == 'House') {
+    idx = 8
+  } (shape == 'Ghost') {
+    idx = 9
+  } (shape == 'Circle') {
+    idx = 10
+  } (shape == 'Square') {
+    idx = 11
+  } (shape == 'Triangle') {
+    idx = 12
+  } (shape == 'Lightning') {
+    idx = 13
+  }
+  return idx
+}
+
+to '_mx_shape_index_ext' shape {
+  local 'idx' 0
+  if (shape == 'Up Arrow') {
+    idx = 14
+  } (shape == 'Down Arrow') {
+    idx = 15
+  } (shape == 'Star') {
+    idx = 16
+  } (shape == 'Bell') {
+    idx = 17
+  } (shape == 'Play') {
+    idx = 18
+  } (shape == 'Pause') {
+    idx = 19
+  } (shape == 'Stop') {
+    idx = 20
+  } (shape == 'Music') {
+    idx = 21
+  } (shape == 'Question') {
+    idx = 22
+  } (shape == 'Battery') {
+    idx = 23
+  }
+  return idx
+}
+
+to '_mx_shape_marker' shape {
+  local 'idx' ('_mx_shape_index_base' shape)
+  if (idx == 0) {
+    idx = ('_mx_shape_index_ext' shape)
+  }
+  '#' Unicode Private Use Area nil : avoids collisions with common
+  '#' control codes such as LF(10
+  '/CR(13'
+  when passing through a serial
+  '#' string, a file, or a 'join' .
+  return ('[data:unicodeString]' (57344 + idx))
+}
+
+to '_mx_shape_name_from_code' code {
+  local 'name' ('_mx_shape_name_from_code_base' code)
+  if (name == '') {
+    name = ('_mx_shape_name_from_code_ext' code)
+  }
+  if (name == '') {
+    name = 'Smiley'
+  }
+  return name
+}
+
+to '_mx_shape_name_from_code_base' code {
+  local 'name' ''
+  if (code == 1) {
+    name = 'Smiley'
+  } (code == 2) {
+    name = 'Sad'
+  } (code == 3) {
+    name = 'Heart'
+  } (code == 4) {
+    name = 'Cross X'
+  } (code == 5) {
+    name = 'Check'
+  } (code == 6) {
+    name = 'Right Arrow'
+  } (code == 7) {
+    name = 'Left Arrow'
+  } (code == 8) {
+    name = 'House'
+  } (code == 9) {
+    name = 'Ghost'
+  } (code == 10) {
+    name = 'Circle'
+  } (code == 11) {
+    name = 'Square'
+  } (code == 12) {
+    name = 'Triangle'
+  } (code == 13) {
+    name = 'Lightning'
+  }
+  return name
+}
+
+to '_mx_shape_name_from_code_ext' code {
+  local 'name' ''
+  if (code == 14) {
+    name = 'Up Arrow'
+  } (code == 15) {
+    name = 'Down Arrow'
+  } (code == 16) {
+    name = 'Star'
+  } (code == 17) {
+    name = 'Bell'
+  } (code == 18) {
+    name = 'Play'
+  } (code == 19) {
+    name = 'Pause'
+  } (code == 20) {
+    name = 'Stop'
+  } (code == 21) {
+    name = 'Music'
+  } (code == 22) {
+    name = 'Question'
+  } (code == 23) {
+    name = 'Battery'
+  }
+  return name
+}
+
+to '_mx_shape_rows' shape {
+  local 'rows' ('_mx_shape_rows_base' shape)
+  if ((size rows) == 0) {
+    rows = ('_mx_shape_rows_ext' shape)
+  }
+  if ((size rows) == 0) {
+    rows = (newList 8 0)
+  }
+  return rows
+}
+
+to '_mx_shape_rows_base' shape {
+  local 'rows' (newList 0 0)
+  if (shape == 'Smiley') {
+    rows = ('[data:makeList]' 60 66 165 129 165 153 66 60)
+  } (shape == 'Heart') {
+    rows = ('[data:makeList]' 0 102 255 255 126 60 24 0)
+  } (shape == 'Cross X') {
+    rows = ('[data:makeList]' 195 231 126 60 60 126 231 195)
+  } (shape == 'Check') {
+    rows = ('[data:makeList]' 0 1 3 6 140 216 112 32)
+  } (shape == 'Right Arrow') {
+    rows = ('[data:makeList]' 24 12 254 255 255 254 12 24)
+  } (shape == 'Left Arrow') {
+    rows = ('[data:makeList]' 24 48 127 255 255 127 48 24)
+  } (shape == 'House') {
+    rows = ('[data:makeList]' 24 60 126 255 108 108 108 126)
+  } (shape == 'Ghost') {
+    rows = ('[data:makeList]' 60 126 219 255 255 255 165 129)
+  } (shape == 'Sad') {
+    rows = ('[data:makeList]' 60 66 165 129 153 165 66 60)
+  } (shape == 'Circle') {
+    rows = ('[data:makeList]' 60 66 129 129 129 129 66 60)
+  } (shape == 'Square') {
+    rows = ('[data:makeList]' 255 129 129 129 129 129 129 255)
+  } (shape == 'Triangle') {
+    rows = ('[data:makeList]' 24 24 60 60 126 126 255 255)
+  } (shape == 'Lightning') {
+    rows = ('[data:makeList]' 15 30 60 120 30 60 120 240)
+  }
+  return rows
+}
+
+to '_mx_shape_rows_ext' shape {
+  local 'rows' (newList 0 0)
+  if (shape == 'Up Arrow') {
+    rows = ('[data:makeList]' 24 60 126 255 189 60 60 60)
+  } (shape == 'Down Arrow') {
+    rows = ('[data:makeList]' 60 60 60 189 255 126 60 24)
+  } (shape == 'Star') {
+    rows = ('[data:makeList]' 0 24 90 60 126 60 102 0)
+  } (shape == 'Bell') {
+    rows = ('[data:makeList]' 24 60 60 126 126 255 24 24)
+  } (shape == 'Play') {
+    rows = ('[data:makeList]' 32 48 56 60 60 56 48 32)
+  } (shape == 'Pause') {
+    rows = ('[data:makeList]' 0 102 102 102 102 102 102 0)
+  } (shape == 'Stop') {
+    rows = ('[data:makeList]' 60 126 255 255 255 255 126 60)
+  } (shape == 'Music') {
+    rows = ('[data:makeList]' 6 5 5 5 101 230 124 0)
+  } (shape == 'Question') {
+    rows = ('[data:makeList]' 60 102 6 12 24 24 0 24)
+  } (shape == 'Battery') {
+    rows = ('[data:makeList]' 60 127 255 129 129 129 255 0)
+  }
+  return rows
+}
+
+to '_mx_shift_row' screen r newColByte startD stepD devices {
+  local 'newBit' ((newColByte >> (r - 1)) & 1)
+  local 'carry' newBit
+  for i devices {
+    local 'd' (startD + ((i - 1) * stepD))
+    local 'idx' (((d - 1) * 8) + r)
+    local 'oldVal' (at idx screen)
+    local 'outBit' ((oldVal >> 7) & 1)
+    atPut idx screen (((oldVal << 1) & 255) | carry)
+    carry = outBit
+  }
+}
+
+to '_mx_shuffle_indices' n {
+  local 'arr' (newList n 0)
+  for i n {
+    atPut i arr i
+  }
+  local 'i' n
+  repeatUntil (i < 2) {
+    local 'j' (random 1 i)
+    local 'tmp' (at i arr)
+    atPut i arr (at j arr)
+    atPut j arr tmp
+    i += -1
+  }
+  return arr
+}
+
+to '_mx_spi_lock' {
+  repeatUntil (not _mx_spiBusy) {
+    waitMillis 1
+  }
+  _mx_spiBusy = true
+}
+
+to '_mx_spi_send' byte {
+  local 'mask' 128
+  repeat 8 {
+    digitalWriteOp _mx_clk false
+    digitalWriteOp _mx_din ((byte & mask) != 0)
+    digitalWriteOp _mx_clk true
+    mask = (mask >> 1)
+  }
+}
+
+to '_mx_spi_unlock' {
+  _mx_spiBusy = false
+}
+
+to '_mx_wipe_in' targetGrid delayMs {
+  atPut 'all' _mx_grid 0
+  local 'd' _mx_devices
+  repeatUntil (d < 1) {
+    for c 8 {
+      local 'colInDev' ('_mx_fc16_col' c)
+      local 'mask' (128 >> (colInDev - 1))
+      for row 8 {
+        local 'gridIdx' (((d - 1) * 8) + row)
+        atPut gridIdx _mx_grid ((at gridIdx _mx_grid) | ((at gridIdx targetGrid) & mask))
+      }
+      '_mx_render'
+      waitMillis delayMs
+    }
+    d += -1
+  }
+}
+
+to '_mx_wipe_out' delayMs {
+  local 'd' _mx_devices
+  repeatUntil (d < 1) {
+    for c 8 {
+      local 'colInDev' ('_mx_fc16_col' c)
+      local 'mask' (128 >> (colInDev - 1))
+      for row 8 {
+        local 'gridIdx' (((d - 1) * 8) + row)
+        atPut gridIdx _mx_grid ((at gridIdx _mx_grid) & (255 - mask))
+      }
+      '_mx_render'
+      waitMillis delayMs
+    }
+    d += -1
+  }
+}
+
+to '_mx_write' reg val {
+  '_mx_spi_lock'
+  digitalWriteOp _mx_cs false
+  for d _mx_devices {
+    '_mx_spi_send' reg
+    '_mx_spi_send' val
+  }
+  digitalWriteOp _mx_cs true
+  '_mx_spi_unlock'
+}
+
+to mx_alarm_check alarmHr alarmMin alarmSec {
+  local 'target' (((alarmHr * 3600) + (alarmMin * 60)) + alarmSec)
+  local 'current' (((_mx_clock_h * 3600) + (_mx_clock_m * 60)) + _mx_clock_s)
+  if (current == target) {
+    if (not _mx_alarm_fired) {
+      _mx_alarm_fired = true
+      return true
+    }
+  } else {
+    _mx_alarm_fired = false
+  }
+  return false
+}
+
+to mx_chrono mode controlPin pullup {
+  '_mx_ensure_ready'
+  _mx_chronoMode = mode
+  if (not _mx_chronoInit) {
+    '_mx_chrono_ensure_init'
+    if pullup {
+      setPinMode controlPin 'input pullup'
+    } else {
+      setPinMode controlPin 'input'
+    }
+  }
+  local 'btnNow' 0
+  if pullup {
+    btnNow = (digitalReadOp controlPin 'up')
+  } else {
+    btnNow = (digitalReadOp controlPin)
+  }
+  local 'btnPressed' 0
+  if pullup {
+    btnPressed = (not btnNow)
+  } else {
+    btnPressed = btnNow
+  }
+  if (and (not _mx_chronoBtnState) btnPressed) {
+    _mx_chronoBtnPressMs = (millisOp)
+    _mx_chronoBtnState = (booleanConstant true)
+    _mx_chronoLongFired = (booleanConstant false)
+  }
+  if (and _mx_chronoBtnState btnPressed) {
+    if (and (not _mx_chronoLongFired) (((millisOp) - _mx_chronoBtnPressMs) >= 700)) {
+      _mx_chronoStartMs = 0
+      _mx_chronoPauseMs = 0
+      _mx_chronoRealStartMs = 0
+      _mx_chronoPaused = (booleanConstant false)
+      _mx_chronoStopped = (booleanConstant true)
+      _mx_chronoLongFired = (booleanConstant true)
+      _mx_chronoTickIntervals = (newList 12 0)
+      _mx_chronoTickLastSec = (newList 12 -1)
+    }
+  }
+  if (and _mx_chronoBtnState (not btnPressed)) {
+    _mx_chronoBtnState = (booleanConstant false)
+    if (not _mx_chronoLongFired) {
+      if _mx_chronoStopped {
+        _mx_chronoStartMs = (millisOp)
+        _mx_chronoRealStartMs = (millisOp)
+        _mx_chronoStopped = (booleanConstant false)
+        _mx_chronoPaused = (booleanConstant false)
+      } else {
+        if _mx_chronoPaused {
+          if (mode == 'Pause') {_mx_chronoStartMs = (_mx_chronoStartMs + ((millisOp) - _mx_chronoPauseStartMs))}
+          _mx_chronoPaused = (booleanConstant false)
+        } else {
+          _mx_chronoPauseMs = ((millisOp) - _mx_chronoStartMs)
+          _mx_chronoPauseStartMs = (millisOp)
+          _mx_chronoPaused = (booleanConstant true)
+        }
+      }
+    }
+  }
+  local 'elapsed' ('_mx_chrono_elapsed_ms')
+  local 'totalCs' (elapsed / 10)
+  local 'cs' (totalCs % 100)
+  local 'totalSec' (totalCs / 100)
+  local 'ss' (totalSec % 60)
+  local 'mm' (totalSec / 60)
+  local 'showMarks' 0
+  if _mx_chronoStopped {
+    showMarks = (booleanConstant true)
+  } else {
+    if _mx_chronoPaused {
+      if (mode == 'Split') {
+        showMarks = ((((millisOp) / 300) % 2) == 0)
+      } else {
+        showMarks = (booleanConstant true)
+      }
+    } else {
+      showMarks = (booleanConstant true)
+    }
+  }
+  '_mx_build_chrono' mm ss cs showMarks
+  '_mx_render'
+}
+
+to mx_chrono_every interval {
+  '_mx_chrono_ensure_init'
+  if _mx_chronoStopped {
+    return (booleanConstant false)
+  }
+  if (interval <= 0) {
+    return (booleanConstant false)
+  }
+  local 'elapsedMs' 0
+  if (_mx_chronoMode == 'Split') {
+    if (_mx_chronoRealStartMs != 0) {elapsedMs = ((millisOp) - _mx_chronoRealStartMs)}
+  } else {
+    elapsedMs = ('_mx_chrono_elapsed_ms')
+  }
+  local 'elapsedSec' (elapsedMs / 1000)
+  if (elapsedSec == 0) {
+    return (booleanConstant false)
+  }
+  if (not ((elapsedSec % interval) == 0)) {
+    return (booleanConstant false)
+  }
+  local 'slot' 0
+  for i (size _mx_chronoTickIntervals) {
+    if (and (slot == 0) ((at i _mx_chronoTickIntervals) == interval)) {slot = i}
+  }
+  if (slot == 0) {
+    for i (size _mx_chronoTickIntervals) {
+      if (and (slot == 0) ((at i _mx_chronoTickIntervals) == 0)) {
+        slot = i
+        atPut i _mx_chronoTickIntervals interval
+        atPut i _mx_chronoTickLastSec -1
+      }
+    }
+  }
+  if (slot == 0) {
+    return (booleanConstant false)
+  }
+  if (not (elapsedSec == (at slot _mx_chronoTickLastSec))) {
+    atPut slot _mx_chronoTickLastSec elapsedSec
+    return (booleanConstant true)
+  }
+  return (booleanConstant false)
+}
+
+to mx_chrono_value unit {
+  '_mx_chrono_ensure_init'
+  local 'ms' 0
+  if (not _mx_chronoStopped) {
+    if (_mx_chronoMode == 'Split') {
+      if (_mx_chronoRealStartMs != 0) {ms = ((millisOp) - _mx_chronoRealStartMs)}
+    } else {
+      ms = ('_mx_chrono_elapsed_ms')
+    }
+  }
+  if (unit == 'Min') {
+    return (ms / 60000)
+  }
+  if (unit == 'Sec') {
+    return ((ms / 1000) % 60)
+  }
+  return ((ms / 10) % 100)
+}
+
+to mx_circle cx cy radius filled onOff {
+  '_mx_ensure_ready'
+  cx = ('[data:convertType]' cx 'number')
+  cy = ('[data:convertType]' cy 'number')
+  radius = ('[data:convertType]' radius 'number')
+  if (radius < 0) {
+    return 0
+  }
+  if (radius == 0) {
+    '_mx_set_pixel_buffer' cx cy onOff
+    '_mx_render'
+    return 0
+  }
+  local 'x' radius
+  local 'y' 0
+  local 'err' (1 - radius)
+  repeatUntil (x < y) {
+    if filled {
+      local 'xx1' (cx - x)
+      repeatUntil (xx1 > (cx + x)) {
+        '_mx_set_pixel_buffer' xx1 (cy + y) onOff
+        '_mx_set_pixel_buffer' xx1 (cy - y) onOff
+        xx1 += 1
+      }
+      local 'xx2' (cx - y)
+      repeatUntil (xx2 > (cx + y)) {
+        '_mx_set_pixel_buffer' xx2 (cy + x) onOff
+        '_mx_set_pixel_buffer' xx2 (cy - x) onOff
+        xx2 += 1
+      }
+    } else {
+      '_mx_circle_points' cx cy x y onOff
+    }
+    y += 1
+    if (err < 0) {
+      err += ((2 * y) + 1)
+    } else {
+      x += -1
+      err += ((2 * (y - x)) + 1)
+    }
+  }
+  '_mx_render'
+}
+
+to mx_clear_fill mode {
+  '_mx_ensure_ready'
+  '_mx_write' 15 0
+  if (mode == 'Fill') {
+    atPut 'all' _mx_grid 255
+    '_mx_render'
+  } (mode == 'Invert') {
+    for i (size _mx_grid) {
+      atPut i _mx_grid ((at i _mx_grid) ^ 255)
+    }
+    '_mx_render'
+  } else {
+    atPut 'all' _mx_grid 0
+    '_mx_render'
+  }
+}
+
+to mx_clock hours minutes txt scrollDelay {
+  '_mx_ensure_ready'
+  local 'baseTotalSec' (((maximum 0 (minimum 23 hours)) * 3600) + ((maximum 0 (minimum 59 minutes)) * 60))
+  local 'baseMs' (millisOp)
+  local 'lastScrollSec' 0
+  forever {
+    local 'elapsedMs' ((millisOp) - baseMs)
+    local 'elapsedSec' (elapsedMs / 1000)
+    local 'totalSec' ((baseTotalSec + elapsedSec) % 86400)
+    _mx_clock_h = (totalSec / 3600)
+    _mx_clock_m = ((totalSec / 60) % 60)
+    _mx_clock_s = (totalSec % 60)
+    local 'showColon' ((elapsedMs % 1000) < 500)
+    '_mx_build_clock' _mx_clock_h _mx_clock_m _mx_clock_s showColon
+    '_mx_render'
+    if ((elapsedSec - lastScrollSec) >= 20) {
+      '_mx_clock_scroll' txt baseTotalSec baseMs scrollDelay
+      lastScrollSec = (((millisOp) - baseMs) / 1000)
+    }
+    waitMillis 100
+  }
+}
+
+to mx_clock_info info {
+  if (info == 'Hr') {
+    return _mx_clock_h
+  } (info == 'Min') {
+    return _mx_clock_m
+  } (info == 'Sec') {
+    return _mx_clock_s
+  }
+}
+
+to mx_clock_simple hours minutes seconds {
+  '_mx_ensure_ready'
+  local 'h' (maximum 0 (minimum 23 hours))
+  local 'm' (maximum 0 (minimum 59 minutes))
+  local 'secs' (maximum 0 (minimum 59 seconds))
+  local 'startSec' (((h * 3600) + (m * 60)) + secs)
+  local 'startMs' (millisOp)
+  forever {
+    local 'elapsed' (((millisOp) - startMs) / 1000)
+    local 'nowSec' ((startSec + elapsed) % 86400)
+    h = (nowSec / 3600)
+    m = ((nowSec / 60) % 60)
+    secs = (nowSec % 60)
+    _mx_clock_h = h
+    _mx_clock_m = m
+    _mx_clock_s = secs
+    local 'elapsedMs' ((millisOp) - startMs)
+    local 'showColon' ((elapsedMs % 1000) < 500)
+    '_mx_build_clock' h m secs showColon
+    '_mx_render'
+    waitMillis 100
+  }
+}
+
+to mx_count direction n delayMs {
+  '_mx_ensure_ready'
+  local 'val' 0
+  local 'endVal' (maximum 0 n)
+  if (direction == 'Up') {
+    val = 0
+    repeatUntil (val > endVal) {
+      mx_display_text ('[data:toString]' val)
+      waitMillis delayMs
+      val += 1
+    }
+    repeat 3 {
+      mx_clear_fill 'Clear'
+      waitMillis 150
+      mx_display_text ('[data:toString]' endVal)
+      waitMillis 150
+    }
+  } else {
+    val = endVal
+    repeatUntil (val < 0) {
+      mx_display_text ('[data:toString]' val)
+      waitMillis delayMs
+      val += -1
+    }
+    repeat 3 {
+      mx_clear_fill 'Clear'
+      waitMillis 150
+      mx_display_text '0'
+      waitMillis 150
+    }
+  }
+  mx_clear_fill 'Clear'
+}
+
+to mx_dimension dimension {
+  '_mx_ensure_ready'
+  if (dimension == 'Height') {
+    if ('_mx_is_vertical') {return (_mx_devices * 8)}
+    return 8
+  }
+  if ('_mx_is_vertical') {
+    return 8
+  }
+  return (_mx_devices * 8)
+}
+
+to mx_display_power state {
+  '_mx_ensure_ready'
+  if (state == 'On') {
+    if (not _mx_displayOn) {
+      '_mx_write' 12 1
+      _mx_displayOn = true
+    } else {
+      waitMillis 1
+    }
+  } else {
+    if _mx_displayOn {
+      '_mx_write' 12 0
+      _mx_displayOn = false
+    } else {
+      waitMillis 1
+    }
+  }
+}
+
+to mx_display_text txt {
+  '_mx_ensure_ready'
+  local 'str' ('[data:toString]' txt)
+  local 'numChars' (minimum (size str) _mx_devices)
+  local 'digits' (newList _mx_devices ' ')
+  for i numChars {
+    atPut i digits ('[data:copyFromTo]' str (((size str) - i) + 1) (((size str) - i) + 1))
+  }
+  if ('_mx_pins_left') {
+    digits = ('_mx_reverse_list' digits _mx_devices)
+  }
+  '_mx_clear_grid'
+  for i _mx_devices {
+    local 'char' (at i digits)
+    local 'grid' ('_mx_font_rows' char)
+    local 'transformed' ('_mx_render_panel' grid)
+    for r 8 {
+      atPut (((i - 1) * 8) + r) _mx_grid (at r transformed)
+    }
+  }
+  '_mx_render'
+}
+
+to mx_draw_shape b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 b16 b17 b18 b19 b20 b21 b22 b23 b24 b25 b26 b27 b28 b29 b30 b31 b32 b33 b34 b35 b36 b37 b38 b39 b40 b41 b42 b43 b44 b45 b46 b47 b48 b49 b50 b51 b52 b53 b54 b55 b56 b57 b58 b59 b60 b61 b62 b63 b64 {
+  '_mx_ensure_ready'
+  local 'grid' (newList 8 0)
+  for r 8 {
+    local 'rowVal' 0
+    for c 8 {
+      if (getArg (((r - 1) * 8) + c)) {rowVal = (rowVal | (128 >> (c - 1)))}
+    }
+    atPut r grid rowVal
+  }
+  local 'transformed' ('_mx_render_panel' grid)
+  '_mx_clear_grid'
+  for r 8 {
+    atPut r _mx_grid (at r transformed)
+  }
+  '_mx_render'
+}
+
+to mx_get_pixel px py {
+  '_mx_ensure_ready'
+  return ('_mx_get_pixel_buffer' px py)
+}
+
+to mx_init clk cs din matrixType maxDevices {
+  _mx_initState = 1
+  '_mx_init_hw' clk cs din matrixType maxDevices
+  _mx_initState = 2
+}
+
+to mx_join {
+  local 'result' ''
+  local 'n' (pushArgCount)
+  for i n {
+    result = ('[data:join]' result (getArg i))
+  }
+  return result
+}
+
+to mx_light_column col onOff {
+  local 'c' ('[data:convertType]' col 'number')
+  local 'val' 255
+  if (not onOff) {
+    val = 0
+  }
+  if (or (_mx_rotation == 0) (_mx_rotation == 180)) {
+    local 'Width' (_mx_devices * 8)
+    if (or (c < 1) (c > Width)) {
+      return 0
+    }
+    local 'devOffset' ((c - 1) / 8)
+    local 'colInDev' (((c - 1) % 8) + 1)
+    local 'devIdx' 0
+    local 'rcol' colInDev
+    if (_mx_rotation == 180) {
+      devIdx = (_mx_devices - devOffset)
+      rcol = (9 - rcol)
+    } else {
+      devIdx = (devOffset + 1)
+    }
+    if (_mx_type == 'FC16') {
+      rcol = (9 - rcol)
+    }
+    local 'mask' (128 >> (rcol - 1))
+    for r 8 {
+      local 'gridIdx' (((devIdx - 1) * 8) + r)
+      if onOff {
+        atPut gridIdx _mx_grid ((at gridIdx _mx_grid) | mask)
+      } else {
+        atPut gridIdx _mx_grid ((at gridIdx _mx_grid) & (255 - mask))
+      }
+    }
+    '_mx_render'
+  } (_mx_rotation == 90) {
+    if (or (c < 1) (c > 8)) {return 0}
+    local 'rrow' c
+    if (_mx_type == 'FC16') {
+      rrow = (9 - c)
+    }
+    for d _mx_devices {
+      atPut (((d - 1) * 8) + rrow) _mx_grid val
+    }
+    '_mx_write' rrow val
+  } (_mx_rotation == 270) {
+    if (or (c < 1) (c > 8)) {return 0}
+    local 'rrow' (9 - c)
+    if (_mx_type == 'FC16') {
+      rrow = c
+    }
+    for d _mx_devices {
+      atPut (((d - 1) * 8) + rrow) _mx_grid val
+    }
+    '_mx_write' rrow val
+  }
+}
+
+to mx_light_line type n onOff {
+  '_mx_ensure_ready'
+  if (type == 'Row') {
+    mx_light_row n onOff
+  } else {
+    mx_light_column n onOff
+  }
+}
+
+to mx_light_row row onOff {
+  local 'r' ('[data:convertType]' row 'number')
+  if (and (or (_mx_rotation == 0) (_mx_rotation == 180)) (or (r < 1) (r > 8))) {
+    return 0
+  }
+  local 'val' 255
+  if (not onOff) {
+    val = 0
+  }
+  if (_mx_rotation == 0) {
+    local 'rrow' r
+    if (_mx_type == 'FC16') {
+      rrow = (9 - r)
+    }
+    for d _mx_devices {
+      atPut (((d - 1) * 8) + rrow) _mx_grid val
+    }
+    '_mx_write' rrow val
+  } (_mx_rotation == 180) {
+    local 'rrow' (9 - r)
+    if (_mx_type == 'FC16') {
+      rrow = r
+    }
+    for d _mx_devices {
+      atPut (((d - 1) * 8) + rrow) _mx_grid val
+    }
+    '_mx_write' rrow val
+  } (_mx_rotation == 90) {
+    local 'Height' (_mx_devices * 8)
+    if (or (r < 1) (r > Height)) {
+      return 0
+    }
+    local 'devOffset' ((r - 1) / 8)
+    local 'rowInDev' (((r - 1) % 8) + 1)
+    local 'device' (_mx_devices - devOffset)
+    local 'bitPos' (9 - rowInDev)
+    if (_mx_type == 'FC16') {
+      bitPos = rowInDev
+    }
+    local 'mask' (128 >> (bitPos - 1))
+    for rr 8 {
+      local 'gridIdx' (((device - 1) * 8) + rr)
+      if onOff {
+        atPut gridIdx _mx_grid ((at gridIdx _mx_grid) | mask)
+      } else {
+        atPut gridIdx _mx_grid ((at gridIdx _mx_grid) & (255 - mask))
+      }
+    }
+    '_mx_render'
+  } (_mx_rotation == 270) {
+    local 'Height' (_mx_devices * 8)
+    if (or (r < 1) (r > Height)) {
+      return 0
+    }
+    local 'devOffset' ((r - 1) / 8)
+    local 'rowInDev' (((r - 1) % 8) + 1)
+    local 'device' (devOffset + 1)
+    local 'bitPos' rowInDev
+    if (_mx_type == 'FC16') {
+      bitPos = (9 - rowInDev)
+    }
+    local 'mask' (128 >> (bitPos - 1))
+    for rr 8 {
+      local 'gridIdx' (((device - 1) * 8) + rr)
+      if onOff {
+        atPut gridIdx _mx_grid ((at gridIdx _mx_grid) | mask)
+      } else {
+        atPut gridIdx _mx_grid ((at gridIdx _mx_grid) & (255 - mask))
+      }
+    }
+    '_mx_render'
+  }
+}
+
+to mx_rectangle x y w h filled onOff {
+  '_mx_ensure_ready'
+  x = ('[data:convertType]' x 'number')
+  y = ('[data:convertType]' y 'number')
+  w = ('[data:convertType]' w 'number')
+  h = ('[data:convertType]' h 'number')
+  if (or (w < 1) (h < 1)) {
+    return 0
+  }
+  local 'x2' ((x + w) - 1)
+  local 'y2' ((y + h) - 1)
+  if filled {
+    local 'yy' y
+    repeatUntil (yy > y2) {
+      local 'xx' x
+      repeatUntil (xx > x2) {
+        '_mx_set_pixel_buffer' xx yy onOff
+        xx += 1
+      }
+      yy += 1
+    }
+  } else {
+    local 'xx' x
+    repeatUntil (xx > x2) {
+      '_mx_set_pixel_buffer' xx y onOff
+      '_mx_set_pixel_buffer' xx y2 onOff
+      xx += 1
+    }
+    local 'yy' y
+    repeatUntil (yy > y2) {
+      '_mx_set_pixel_buffer' x yy onOff
+      '_mx_set_pixel_buffer' x2 yy onOff
+      yy += 1
+    }
+  }
+  '_mx_render'
+}
+
+to mx_scroll_text txt delayMs inverted {
+  '_mx_ensure_ready'
+  local 'str' ('[data:toString]' txt)
+  if ('_mx_is_vertical') {
+    '_mx_scroll_text_vertical' str delayMs inverted
+    return 0
+  }
+  local 'totalWidth' (_mx_devices * 8)
+  local 'screen' (newList totalWidth 0)
+  local 'totalCols' ((size str) * 9)
+  local 'totalWithBlank' (totalCols + totalWidth)
+  local 'ci' 0
+  local 'cachedCharIdx' 0
+  local 'cachedCols' (newList 9 0)
+  repeatUntil (ci >= totalWithBlank) {
+    if _mx_clockLive {
+      local 'liveTotalSec' (_mx_clockBaseSec + (((millisOp) - _mx_clockBaseMs) / 1000))
+      liveTotalSec = (liveTotalSec % 86400)
+      _mx_clock_h = (liveTotalSec / 3600)
+      _mx_clock_m = ((liveTotalSec / 60) % 60)
+      _mx_clock_s = (liveTotalSec % 60)
+    }
+    local 'newCol' 0
+    if (ci < totalCols) {
+      local 'charIdx' ((ci / 9) + 1)
+      local 'colInChar' ((ci % 9) + 1)
+      if (not (charIdx == cachedCharIdx)) {
+        cachedCols = ('_mx_char_columns' ('[data:copyFromTo]' str charIdx charIdx))
+        cachedCharIdx = charIdx
+      }
+      newCol = (at colInChar cachedCols)
+    }
+    local 'startD' 1
+    local 'stepD' 1
+    if ('_mx_pins_left') {
+      startD = _mx_devices
+      stepD = -1
+    }
+    for r 8 {
+      '_mx_shift_row' screen r newCol startD stepD _mx_devices
+    }
+    for d _mx_devices {
+      local 'panel' (newList 8 0)
+      for r 8 {
+        atPut r panel (at (((d - 1) * 8) + r) screen)
+      }
+      local 'transformed' ('_mx_render_panel' panel)
+      for r 8 {
+        if inverted {
+          atPut (((d - 1) * 8) + r) _mx_grid ((at r transformed) ^ 255)
+        } else {
+          atPut (((d - 1) * 8) + r) _mx_grid (at r transformed)
+        }
+      }
+    }
+    '_mx_render'
+    waitMillis delayMs
+    ci += 1
+  }
+  mx_clear_fill 'Clear'
+}
+
+to mx_set_brightness level {
+  '_mx_ensure_ready'
+  '_mx_write' 10 (maximum 0 (minimum 15 ('[data:convertType]' level 'number')))
+}
+
+to mx_set_pixel px py onOff {
+  '_mx_ensure_ready'
+  '_mx_set_pixel_buffer' px py onOff
+  '_mx_render'
+}
+
+to mx_set_rotation rot {
+  '_mx_ensure_ready'
+  local 'r' ('[data:convertType]' rot 'number')
+  if (or (or (r == 0) (r == 90)) (or (r == 180) (r == 270))) {
+    _mx_rotation = r
+  } else {
+    _mx_rotation = 0
+  }
+}
+
+to mx_shape shape {
+  '_mx_ensure_ready'
+  local 'rows' ('_mx_shape_rows' shape)
+  local 'transformed' ('_mx_render_panel' rows)
+  '_mx_clear_grid'
+  for r 8 {
+    atPut r _mx_grid (at r transformed)
+  }
+  '_mx_render'
+}
+
+to mx_shape_data shape {
+  return ('_mx_shape_marker' shape)
+}
+
+to mx_shift direction amount {
+  '_mx_ensure_ready'
+  local 'n' ('[data:convertType]' amount 'number')
+  if (n < 1) {
+    return 0
+  }
+  local 'w' (mx_dimension 'Width')
+  local 'h' (mx_dimension 'Height')
+  if (or (and (or (direction == 'Left') (direction == 'Right')) (n >= w)) (and (or (direction == 'Up') (direction == 'Down')) (n >= h))) {
+    '_mx_clear_grid'
+    '_mx_render'
+    return 0
+  }
+  local 'logical' (newList (w * h) 0)
+  for yy h {
+    for xx w {
+      if ('_mx_get_pixel_buffer' xx yy) {atPut (((yy - 1) * w) + xx) logical 1}
+    }
+  }
+  '_mx_clear_grid'
+  for yy h {
+    for xx w {
+      if ((at (((yy - 1) * w) + xx) logical) != 0) {
+        local 'nx' xx
+        local 'ny' yy
+        if (direction == 'Left') {
+          nx = (xx - n)
+        } (direction == 'Right') {
+          nx = (xx + n)
+        } (direction == 'Up') {
+          ny = (yy - n)
+        } else {
+          ny = (yy + n)
+        }
+        if (and (and (nx >= 1) (nx <= w)) (and (ny >= 1) (ny <= h))) {
+          '_mx_set_pixel_buffer' nx ny true
+        }
+      }
+    }
+  }
+  '_mx_render'
+}
+
+to mx_test {
+  '_mx_ensure_ready'
+  mx_clear_fill 'Clear'
+  local 'w' (mx_dimension 'Width')
+  local 'h' (mx_dimension 'Height')
+  '#' Phase 1 : four logical corners.
+  '_mx_set_pixel_buffer' 1 1 true
+  '_mx_set_pixel_buffer' w 1 true
+  '_mx_set_pixel_buffer' 1 h true
+  '_mx_set_pixel_buffer' w h true
+  '_mx_render'
+  waitMillis 500
+  mx_clear_fill 'Clear'
+  '#' Phase 2 : horizontal sweep.
+  for y h {
+    for x w {
+      '_mx_set_pixel_buffer' x y true
+    }
+    '_mx_render'
+    waitMillis 70
+    for x w {
+      '_mx_set_pixel_buffer' x y false
+    }
+  }
+  '#' Phase 3 : vertical sweep.
+  for x w {
+    for y h {
+      '_mx_set_pixel_buffer' x y true
+    }
+    '_mx_render'
+    waitMillis 35
+    for y h {
+      '_mx_set_pixel_buffer' x y false
+    }
+  }
+  '#' Phase 4 : all LEDs.
+  mx_clear_fill 'Fill'
+  waitMillis 700
+  mx_clear_fill 'Clear'
+  waitMillis 200
+  '#' Phase 5 : identify '/' number every physical module.
+  for d _mx_devices {
+    mx_clear_fill 'Clear'
+    local 'digitStr' ('[data:toString]' d)
+    local 'grid' ('_mx_font_rows' digitStr)
+    local 'transformed' ('_mx_render_panel' grid)
+    for r 8 {
+      atPut (((d - 1) * 8) + r) _mx_grid (at r transformed)
+    }
+    '_mx_render'
+    waitMillis 450
+  }
+  mx_clear_fill 'Clear'
+}
+
+to mx_text_effect txt effect showMs {
+  '_mx_ensure_ready'
+  local 'targetGrid' ('_mx_compute_text_grid' txt)
+  if (effect == 'wipe') {
+    '_mx_wipe_in' targetGrid 8
+    waitMillis showMs
+    '_mx_wipe_out' 8
+  } (effect == 'row wipe') {
+    '_mx_row_wipe_in' targetGrid 60
+    waitMillis showMs
+    '_mx_row_wipe_out' 60
+  } (effect == 'matrix rain') {
+    '_mx_rain_in' targetGrid 7
+    waitMillis showMs
+    '_mx_rain_out' 7
+  } (effect == 'curtain') {
+    '_mx_curtain_in' targetGrid 100
+    waitMillis showMs
+    '_mx_curtain_out' 100
+  } else {
+    '_mx_dissolve_in' targetGrid 2
+    waitMillis showMs
+    '_mx_dissolve_out' 2
+  }
+}
+
